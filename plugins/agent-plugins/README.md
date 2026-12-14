@@ -182,7 +182,7 @@ Mounting, removing, or changing MCP servers can change later tool declarations a
 <details>
 <summary>Working context for maintainers — click to expand</summary>
 
-Development requires Node.js 24.9.0 or later and a DSH version satisfying `>=0.2.2-rc.1 <0.3.0`. From this package directory, run:
+Development requires Node.js 24.9.0 or later and a DSH version satisfying `>=0.2.3-alpha.1 <0.3.0`. From this package directory, run:
 
 ```sh
 pnpm install

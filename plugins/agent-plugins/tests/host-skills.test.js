@@ -3,8 +3,8 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import test from 'node:test'
-import { Context } from '@deepseek-ai/cordis'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
+import { createRootContext } from './root-context.js'
 import { provideMcpManager } from './mcp-manager-double.js'
 import { apply } from '../lib/index.js'
 import { createAgentPluginsRpcHandler } from '../lib/rpc.js'
@@ -16,7 +16,7 @@ test('Host activation exposes a real skill and its startup catalog through Conne
   const home = await mkdtemp(join(tmpdir(), 'dsh-agent-host-'))
   const previousHome = process.env.HOME
   process.env.HOME = home
-  const ctx = new Context()
+  const ctx = createRootContext()
   const calls = []
   ctx.provide('connection', {
     fetch: {

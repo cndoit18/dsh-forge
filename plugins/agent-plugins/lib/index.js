@@ -1,3 +1,4 @@
+import { Context } from '@deepseek-ai/cordis'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { discoverAgentPlugins } from './discovery.js'
@@ -32,6 +33,6 @@ export async function apply(ctx) {
   for (const issue of catalog.diagnostics) {
     ctx.logger.warn(`[agent-plugins] ${issue.plugin ?? 'catalog'}: ${issue.message}`)
   }
-  ctx.effect(() => registerAgentPluginsRpc(ctx.root, () => catalog, { install, oauthSessions }), 'agent-plugins: catalog route')
+  ctx.effect(() => registerAgentPluginsRpc(ctx[Context.root], () => catalog, { install, oauthSessions }), 'agent-plugins: catalog route')
   await mountAgentPluginMcpServers(ctx, catalog.plugins, { dataDirectory, oauthSessions })
 }

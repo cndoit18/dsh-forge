@@ -5,10 +5,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
-import { Context } from '@deepseek-ai/cordis'
 import SkillRegistry from '@deepseek-ai/dsh-skill'
 import SystemPrompt from '@deepseek-ai/dsh-system-prompt'
 import ToolRuntime from '@deepseek-ai/dsh-tools'
+import { createRootContext } from './root-context.js'
 import { provideMcpManager } from './mcp-manager-double.js'
 import { apply } from '../lib/index.js'
 import { mcpServerName } from '../lib/mcp.js'
@@ -47,7 +47,7 @@ test('Host Git install refreshes the catalog, registers the Skill, and starts MC
   const previousDshHome = process.env.DSH_HOME
   process.env.HOME = home
   process.env.DSH_HOME = join(home, '.dsh')
-  const ctx = new Context()
+  const ctx = createRootContext()
   let skillChanges = 0
   ctx.on('skills/change', () => { skillChanges++ })
   let managerChanges = 0
