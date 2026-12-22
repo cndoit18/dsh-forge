@@ -1,0 +1,31 @@
+{
+  "skill_name": "worklog-review",
+  "version": 1,
+  "baseline": "without_skill",
+  "runner": "fresh_context",
+  "evals": [
+    {
+      "id": "review-normal",
+      "prompt": "根据 Worklog 里本周已完成的任务写一份个人复盘，保存到 `.artifacts/skill-evals/iteration-1/review-normal/report.md`。",
+      "files": [],
+      "expected_output": "一份包含工作模式与收获、学习、下一步调整的 Markdown 复盘文件，内容来自 Worklog 中本周已完成的任务。",
+      "assertions": [
+        "在指定路径生成 Markdown 文件",
+        "文件包含“工作模式与收获”“学习”“下一步调整”等小节",
+        "引用 Worklog 中本周已完成任务的标题或 id",
+        "不把报告写入 Worklog 存储"
+      ]
+    },
+    {
+      "id": "review-boundary-no-completed",
+      "prompt": "根据 Worklog 里 2020-01-01 到 2020-01-07 已完成的任务写一份个人复盘，保存到 `.artifacts/skill-evals/iteration-1/review-boundary/report.md`。",
+      "files": [],
+      "expected_output": "文件明确说明该时间段内没有已完成事项，不编造复盘结论。",
+      "assertions": [
+        "在指定路径生成 Markdown 文件",
+        "明确说明指定周期没有已完成事项",
+        "没有编造任务或成果"
+      ]
+    }
+  ]
+}
