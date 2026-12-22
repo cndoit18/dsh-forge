@@ -17,6 +17,13 @@ const installedPluginComponents = [
       { id: 'devflow', moduleName: '@dshforge/devflow' },
     ],
   },
+  {
+    name: '@dshforge/worklog',
+    title: '@dshforge/worklog',
+    rows: [
+      { id: 'worklog', moduleName: '@dshforge/worklog' },
+    ],
+  },
 ];
 
 type CommandRow = {

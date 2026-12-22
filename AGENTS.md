@@ -63,6 +63,7 @@ node --test plugins/devflow/tests/commands.test.js
 dagger --progress=plain call bdd run \
   --plugins ./plugins/agent-plugins \
   --plugins ./plugins/workflows-bundle \
+  --plugins ./plugins/worklog \
   --mock-data .dagger/module/bdd/testdata/mock-data \
   --ai=true \
   --video \
