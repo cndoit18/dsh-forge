@@ -19,7 +19,7 @@ const installedPluginComponents = [
   },
   {
     name: '@dshforge/worklog',
-    title: '@dshforge/worklog',
+    title: 'Worklog',
     rows: [
       { id: 'worklog', moduleName: '@dshforge/worklog' },
     ],
