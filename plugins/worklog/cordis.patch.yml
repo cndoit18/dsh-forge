@@ -1,0 +1,5 @@
+# Mount the Worklog Host and Client plugin row. The bare package name resolves
+# through the Web profile's node_modules, where the plugin installer links it.
+- insert:
+    - id: worklog
+      name: "@dshforge/worklog"
