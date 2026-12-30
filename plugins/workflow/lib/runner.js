@@ -1,6 +1,11 @@
+import { randomUUID } from 'node:crypto'
+import { startWorkflowRun } from './engine.js'
+
 const DEFAULT_MAX_ACTIVE_SUBAGENTS = 8
 
 function resolveMaxActiveSubagents(ctx) {
+  const live = ctx.subagents?.maxActiveSubagents
+  if (Number.isSafeInteger(live) && live > 0) return live
   const configured = ctx.get?.('settings')?.describe()
     .find(descriptor => descriptor.ns === 'subagent')?.value?.maxActiveSubagents
   return Number.isSafeInteger(configured) && configured > 0
@@ -8,9 +13,9 @@ function resolveMaxActiveSubagents(ctx) {
     : DEFAULT_MAX_ACTIVE_SUBAGENTS
 }
 
-// The PTC engine's CPU-based queue does not share the subagent activation pool.
-// Shadow the script hook with a FIFO semaphore so nested parallel() calls share
-// one run-wide ceiling and a settled agent transfers its slot to the next waiter.
+// Shadow the guest's agent() hook with a FIFO semaphore so nested parallel()
+// and pipeline() calls share one run-wide ceiling and a settled agent transfers
+// its slot to the next waiter.
 function limitSubagentConcurrency(script, limit) {
   return `return (async agent => {
 ${script}
@@ -49,44 +54,6 @@ export class WorkflowRunner {
   constructor(ctx, workflows) {
     this.ctx = ctx
     this.workflows = workflows
-    this.activeJobs = new Map()
-    this.activeSessions = new Map()
-    ctx.on('workflow/agent-start', (info, agent) => {
-      const session = this.activeSessions.get(info.id)
-      if (session !== undefined && !this.append(session, 'tool-workflow/agent-start', {
-        runId: info.id,
-        seq: agent.seq,
-        label: agent.label,
-        ...agent.phase === undefined ? {} : { phase: agent.phase },
-        childId: agent.childId,
-      })) this.activeSessions.delete(info.id)
-    })
-    ctx.on('workflow/agent-end', (info, agent) => {
-      const session = this.activeSessions.get(info.id)
-      if (session !== undefined && !this.append(session, 'tool-workflow/agent-end', {
-        runId: info.id,
-        seq: agent.seq,
-        outcome: agent.outcome,
-      })) this.activeSessions.delete(info.id)
-    })
-    ctx.on('workflow/phase', (info, title) => {
-      const job = this.activeJobs.get(info.id)
-      job?.updateProgress(title)
-      job?.append(`▸ ${title}\n`, { channel: 'log' })
-    })
-    ctx.on('workflow/log', (info, message) => {
-      this.activeJobs.get(info.id)?.append(`${message}\n`, { channel: 'log' })
-    })
-  }
-
-  append(session, type, data) {
-    try {
-      session.append(type, data)
-      return true
-    } catch (error) {
-      this.ctx.logger.warn(`dsh-workflow: disabled workflow record after ${type} append failed: ${String(error)}`)
-      return false
-    }
   }
 
   async start({ name, input = '', parent, toolCall, recordsRun = true, signal }) {
@@ -100,6 +67,8 @@ export class WorkflowRunner {
     }
     signal?.throwIfAborted()
     const args = definition.createArgs?.(text) ?? { input: text }
+    const runId = randomUUID()
+    const meta = workflowMeta(definition)
     let run
     const jobId = this.ctx.jobs.start({
       kind: 'workflow',
@@ -107,19 +76,44 @@ export class WorkflowRunner {
       owner: parent.id,
       ...toolCall === undefined ? {} : { toolCall },
       run: job => {
-        run = this.ctx.workflowEngine.start({
+        const session = parent.session
+        let recording = recordsRun
+        const appendRecord = (type, data) => {
+          if (!recording) return
+          try {
+            session.append(type, data)
+          } catch (error) {
+            recording = false
+            this.ctx.logger.warn(`dsh-workflow: disabled workflow record after ${type} append failed: ${String(error)}`)
+          }
+        }
+        const observer = {
+          phase: (title) => {
+            job.updateProgress(title)
+            job.append(`▸ ${title}\n`, { channel: 'log' })
+          },
+          log: (message) => {
+            job.append(`${message}\n`, { channel: 'log' })
+          },
+          agentStart: (info) => {
+            appendRecord('tool-workflow/agent-start', { runId, ...info })
+          },
+          agentEnd: (info) => {
+            appendRecord('tool-workflow/agent-end', { runId, seq: info.seq, outcome: info.outcome })
+          },
+        }
+        run = startWorkflowRun(this.ctx, {
+          id: runId,
+          meta,
           script: limitSubagentConcurrency(definition.script, resolveMaxActiveSubagents(this.ctx)),
-          meta: workflowMeta(definition),
           args,
           parent,
+          observer,
         })
-        this.activeJobs.set(run.id, job)
-        if (recordsRun && this.append(parent.session, 'tool-workflow/run-start', { runId: run.id, name: run.meta.name })) {
-          this.activeSessions.set(run.id, parent.session)
-        }
+        appendRecord('tool-workflow/run-start', { runId, name: meta.name })
         return {
           cancel: reason => run.cancel(reason ?? 'Workflow job stopped'),
-          done: run.result.then(async result => {
+          done: run.result.then(async (result) => {
             try {
               if (result.stopReason === 'cancelled') return { status: 'killed' }
               if (result.stopReason !== 'completed') {
@@ -133,20 +127,15 @@ export class WorkflowRunner {
               try {
                 await run.dispose()
               } catch (error) {
-                this.ctx.logger.warn(`dsh-workflow: workflow ${run.id} dispose failed: ${String(error)}`)
+                this.ctx.logger.warn(`dsh-workflow: workflow ${runId} dispose failed: ${String(error)}`)
               } finally {
-                const session = this.activeSessions.get(run.id)
-                if (session !== undefined) {
-                  this.append(session, 'tool-workflow/run-end', { runId: run.id, stopReason: result.stopReason })
-                }
-                this.activeSessions.delete(run.id)
-                this.activeJobs.delete(run.id)
+                appendRecord('tool-workflow/run-end', { runId, stopReason: result.stopReason })
               }
             }
           }),
         }
       },
     })
-    return { name, runId: run.id, jobId }
+    return { name, runId, jobId }
   }
 }

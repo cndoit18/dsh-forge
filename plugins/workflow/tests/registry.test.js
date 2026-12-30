@@ -95,7 +95,7 @@ test('catalog sections follow reloads without user messages and disappear when e
   const initial = assemble(agent)
   assert.equal(initial.length, 1)
   assert.equal(initial[0].name, 'dsh-workflow:catalog')
-  assert.equal(initial[0].order, 2600)
+  assert.equal(initial[0].order, 2800)
   assert.equal(initial[0].interpolate, false)
   assert.match(initial[0].text, /<available_workflows>/)
   assert.ok(initial[0].text.includes('/alpha: Alpha When to use: Use for &lt;research&gt;'))
@@ -126,18 +126,15 @@ test('generic workflows receive input and reject unknown names before creating j
   assert.match(empty.text, /requires input/)
   const started = await tools.get('run_workflow').execute({ name: 'example', input: ' target' }, execution(agent))
   assert.equal(started.name, 'example')
-  assert.deepEqual(runs[0].spec.args, { input: 'target' })
   await jobs[0].hooks.done
+  assert.ok(runs[0].spec.program.includes('const args = {"input":"target"};'))
   await assert.rejects(tools.get('run_workflow').execute({ name: 'missing', input: '' }, execution(agent)), /Unknown workflow/)
   assert.equal(jobs.length, 1)
 })
 
 test('saved workflows read subagent capacity and bound nested parallel agents', async () => {
-  const { ctx, agent, tools, runs, jobs } = createHarness()
-  ctx.settings = {
-    describe: () => [{ ns: 'subagent', value: { maxActiveSubagents: 2 } }],
-  }
-  ctx.get = name => name === 'settings' ? ctx.settings : undefined
+  const { ctx, agent, tools, jobs, subagents } = createHarness()
+  subagents.maxActiveSubagents = 2
   applyPlugins(ctx)
   registerWorkflow(ctx, {
     script: `
@@ -148,31 +145,26 @@ test('saved workflows read subagent capacity and bound nested parallel agents', 
       ])))
     `,
   })
-  await tools.get('run_workflow').execute({ name: 'example', input: '' }, execution(agent))
-  await jobs[0].hooks.done
-
   let active = 0
   let maximum = 0
   let calls = 0
-  const result = await runInNewContext(`(async () => { ${runs[0].spec.script}
- })()`, {
-    args: runs[0].spec.args,
-    agent: async prompt => {
-      active++
-      calls++
-      maximum = Math.max(maximum, active)
-      try {
-        await new Promise(resolve => setImmediate(resolve))
-        if (prompt === '2:a') throw new Error('failed agent')
-        return prompt
-      } finally {
-        active--
-      }
-    },
-    parallel: async thunks => Promise.all(thunks.map(async thunk => {
-      try { return await thunk() } catch { return null }
-    })),
-  })
+  subagents.startActivation = async spec => {
+    active++
+    calls++
+    maximum = Math.max(maximum, active)
+    const prompt = spec.prompt[0].text
+    await new Promise(resolve => setImmediate(resolve))
+    return {
+      childId: `child-${calls}`,
+      name: `agent-${calls}`,
+      result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: prompt }] }),
+      async dispose() { active-- },
+    }
+  }
+  await tools.get('run_workflow').execute({ name: 'example', input: '' }, execution(agent))
+  const outcome = await jobs[0].hooks.done
+  assert.equal(outcome.status, 'completed')
+  const result = JSON.parse(outcome.result)
   assert.equal(calls, 18)
   assert.equal(maximum <= 2, true, `observed ${maximum} concurrent agents`)
   assert.equal(result.length, 6)

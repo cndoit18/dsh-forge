@@ -5,6 +5,8 @@ export function createHarness() {
   const tools = new Map()
   const listeners = new Map()
   const runs = []
+  const requests = []
+  const activations = []
   const jobs = []
   const messages = []
   const disposers = []
@@ -29,8 +31,8 @@ export function createHarness() {
         return () => promptSections.set(agent, entries.filter(entry => entry !== definition))
       },
       getSectionOrder(name) {
-        if (name !== 'TOOL_WORKFLOW') throw new Error(`unexpected section order: ${name}`)
-        return 2600
+        if (name !== 'TOOL_SUBAGENT') throw new Error(`unexpected section order: ${name}`)
+        return 2800
       },
     },
     commands: {
@@ -43,18 +45,46 @@ export function createHarness() {
       },
     },
   }
-  const workflowEngine = {
-    start(spec) {
-      const run = {
-        id: `run-test-${runs.length + 1}`,
-        meta: spec.meta,
+  let nextChild = 0
+  const subagents = {
+    maxActiveSubagents: 8,
+    async startActivation(spec) {
+      const index = ++nextChild
+      const activation = {
+        childId: `child-${index}`,
+        name: `agent-${index}`,
+        messageId: `message-${index}`,
         disposed: false,
-        result: Promise.resolve({ stopReason: 'completed', value: { ok: true } }),
-        cancel(reason) { this.cancelReason = reason },
-        async dispose() { this.disposed = true },
+        result: Promise.resolve({ stopReason: 'completed', output: [{ type: 'text', text: 'agent result' }] }),
+        async dispose() { activation.disposed = true },
       }
-      runs.push({ spec, run })
-      return run
+      activations.push({ spec, activation })
+      return activation
+    },
+  }
+  const ptcRuntime = {
+    programFormat: 'function-body',
+    sandboxMode: 'workspace-write',
+    resolve(request) {
+      requests.push(request)
+      return { ...request, cwd: request.cwd ?? '/project', timeoutMs: request.timeoutMs === undefined ? null : request.timeoutMs }
+    },
+    async run(spec) {
+      runs.push({ spec })
+      if (spec.signal?.aborted) return { value: undefined, output: [], error: { kind: 'abort', message: 'aborted' } }
+      const namespaces = {}
+      for (const namespace of spec.bindings ?? []) {
+        namespaces[namespace.global] = Object.fromEntries(Object.entries(namespace.functions)
+          .map(([name, fn]) => [name, async args => fn(args, spec.signal)]))
+      }
+      try {
+        const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
+        const execute = new AsyncFunction('workflowHost', spec.program)
+        const value = await execute(namespaces.workflowHost)
+        return { value, output: [] }
+      } catch (error) {
+        return { value: undefined, output: [], error: { kind: 'exception', message: error instanceof Error ? error.message : String(error) } }
+      }
     },
   }
   const registry = entries => ({
@@ -89,7 +119,8 @@ export function createHarness() {
       jobs.push({ spec, job, hooks })
       return job.id
     } },
-    workflowEngine,
+    ptcRuntime,
+    subagents,
     provide(name, value) { this[name] = value; return () => { delete this[name] } },
     effect(contribute) { disposers.push(contribute()) },
     logger: { warn(message) { warnings.push(message) } },
@@ -119,8 +150,8 @@ export function createHarness() {
     .map(section => ({ ...section, text: typeof section.text === 'function' ? section.text() : section.text }))
     .filter(section => section.text.length > 0)
   return {
-    ctx, agent, agents, globalCommands, scoped, tools, runs, jobs, messages, events, warnings,
-    listeners, disposers, workflowEngine, activateAgent, dispose, command, assemble,
+    ctx, agent, agents, globalCommands, scoped, tools, runs, requests, activations, jobs, messages, events, warnings,
+    listeners, disposers, ptcRuntime, subagents, activateAgent, dispose, command, assemble,
   }
 }
 

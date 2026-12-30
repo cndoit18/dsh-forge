@@ -1,6 +1,6 @@
 {
   "name": "@dshforge/hello-world",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "type": "module",
   "description": "Hello-world client plugin for dsh-forge: a quiet status bar in the shell.bottom slot, styled with the dsh-forge DESIGN.md tokens.",
   "repository": {
@@ -17,7 +17,7 @@
     "test": "node --test tests/*.test.js"
   },
   "engines": {
-    "dsh": ">=0.2.1-rc.3 <0.3.0",
+    "dsh": ">=0.2.1-rc.3 <0.5.0",
     "node": ">=24.9.0"
   },
   "dsh": {

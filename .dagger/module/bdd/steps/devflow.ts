@@ -11,7 +11,6 @@ const installedPluginComponents = [
     name: '@dshforge/workflows-bundle',
     title: '@dshforge/workflows-bundle',
     rows: [
-      { id: 'workflow-ptc', moduleName: '@deepseek-ai/dsh-workflow-ptc' },
       { id: 'workflows', moduleName: '@dshforge/workflow' },
       { id: 'workflow-filesystem', moduleName: '@dshforge/workflow-filesystem' },
       { id: 'devflow', moduleName: '@dshforge/devflow' },
@@ -90,7 +89,7 @@ async function submittedMessage(browser: any) {
       return response.result.value;
     };
     const projection = await rpc('session/projections', { sessionId });
-    const page = await rpc('session/page', { address: { kind: 'session', sessionId }, throughSeq: projection.asOfSeq, maxMessages: 200 });
+    const page = await rpc('session/events', { address: { kind: 'session', sessionId }, throughSeq: projection.asOfSeq, maxMessages: 200 });
     const pending = Object.values(projection?.values?.inbox ?? {}).flat();
     const events = page.records.map(record => record.event);
     const commandName = line.slice(1).split(' ', 1)[0];
@@ -114,14 +113,16 @@ When('I open the Plugins panel', async ({ e2e }) => {
 
 Then('each installed plugin shows its declared running components', async ({ e2e }) => {
   const screen = e2e.fixtures.screen;
-  await expect.poll(async () => e2e.fixtures.browser.evaluate(`[...document.querySelectorAll('[data-plugin-group="bundles"] [data-plugin-package]')].map(card => card.getAttribute('data-plugin-package')).sort()`)).toEqual(installedPluginComponents.map(plugin => plugin.name).sort());
+  await expect.poll(async () => e2e.fixtures.browser.evaluate(`[...document.querySelectorAll('[data-mine-group="installed"] [data-plugin-package]')].map(card => card.getAttribute('data-plugin-package')).sort()`)).toEqual(installedPluginComponents.map(plugin => plugin.name).sort());
 
   for (const plugin of installedPluginComponents) {
-    const openLabel = await e2e.fixtures.browser.evaluate(`document.querySelector('[data-plugin-package="${plugin.name}"] button[aria-label]')?.getAttribute('aria-label')`);
-    assert.ok(openLabel, `${plugin.name} has no detail button`);
-    assert.ok(openLabel === `View ${plugin.title}` || openLabel === `查看 ${plugin.title}`, `${plugin.name} has the wrong title: ${openLabel}`);
-    await screen.getByRole('button', { name: openLabel, exact: true }).tap();
-    await expect.poll(async () => e2e.fixtures.browser.evaluate(`document.querySelector('[data-plugin-detail="${plugin.name}"]') !== null`)).toBe(true);
+    await screen.getByRole('button', { name: plugin.name, exact: true }).tap();
+    await expect.poll(async () => e2e.fixtures.browser.evaluate(`(() => {
+      const detail = document.querySelector('[data-plugin-detail="${plugin.name}"]');
+      if (detail === null) return false;
+      const rect = detail.getBoundingClientRect();
+      return rect.width > 0 && rect.height > 0;
+    })()`)).toBe(true);
     await expect.poll(async () => e2e.fixtures.browser.evaluate(`document.querySelectorAll('[data-plugin-detail="${plugin.name}"] [data-plugin-row]').length`)).toBe(plugin.rows.length);
     const rows = await e2e.fixtures.browser.evaluate(`[...document.querySelectorAll('[data-plugin-detail="${plugin.name}"] [data-plugin-row]')].map(row => ({
       id: (row.getAttribute('data-plugin-row') ?? '').replace(/^include:/, ''),
@@ -134,9 +135,9 @@ Then('each installed plugin shows its declared running components', async ({ e2e
       assert.equal(row.state, null, `${plugin.name}#${row.id} is not running: ${row.text}`);
       assert.match(row.text, /Running|运行中/);
     }
-    await screen.getByRole('button', { name: /^(Back to plugins|返回插件)$/ }).tap();
-    await expect.poll(async () => e2e.fixtures.browser.evaluate(`document.querySelector('[data-plugin-detail="${plugin.name}"]') === null`)).toBe(true);
   }
+  // Let the final detail render be recorded in the scenario video.
+  await new Promise(resolve => setTimeout(resolve, 500));
 });
 
 Then('the menu contains all nine DevFlow commands', async ({ e2e }) => {
@@ -280,7 +281,7 @@ async function uiCommandEvidence(browser: any, name: string, line: string) {
       return response.result.value;
     };
     const projection = await rpc('session/projections', { sessionId });
-    const page = await rpc('session/page', { address: { kind: 'session', sessionId }, throughSeq: projection.asOfSeq, maxMessages: 500 });
+    const page = await rpc('session/events', { address: { kind: 'session', sessionId }, throughSeq: projection.asOfSeq, maxMessages: 500 });
     const events = page.records.map(record => record.event);
     const commandRun = events.find(event => event.type === 'command/run' && event.data.name === ${JSON.stringify(name)});
     const commandDone = events.find(event => event.type === 'command/done' && event.data.commandId === commandRun?.data.commandId && event.data.kind === 'success');

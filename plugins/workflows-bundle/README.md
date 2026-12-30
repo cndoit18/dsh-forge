@@ -1,6 +1,6 @@
 # workflows-bundle
 
-Installs the complete workflow stack through one bundle: the official PTC engine, `@dshforge/workflow`, `@dshforge/workflow-filesystem`, and the nine built-in workflows from `@dshforge/devflow`. It contains no Web Client.
+Installs the complete workflow stack through one bundle: `@dshforge/workflow` (with its engine over the shared PTC runtime and subagents), `@dshforge/workflow-filesystem`, and the nine built-in workflows from `@dshforge/devflow`. It contains no Web Client.
 
 ## Install
 
