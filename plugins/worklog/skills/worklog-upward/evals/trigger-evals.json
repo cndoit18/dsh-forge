@@ -1,0 +1,43 @@
+{
+  "skill_name": "worklog-upward",
+  "version": 1,
+  "runs_per_case": 3,
+  "cases": [
+    {
+      "id": "upward-explicit-train",
+      "query": "根据 Worklog 里本周的成果写一份向上汇报，保存到工作区。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "upward-implicit-train",
+      "query": "我要向老板汇报这周的工作，帮我整理成果、关键证据和需要的支持。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "upward-negative-review-train",
+      "query": "帮我写一份个人复盘。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "upward-negative-weekly-train",
+      "query": "帮我写一份本周周报。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "upward-explicit-validation",
+      "query": "用 Worklog 本周完成的任务生成一份向上汇报 Markdown。",
+      "should_trigger": true,
+      "split": "validation"
+    },
+    {
+      "id": "upward-negative-title-validation",
+      "query": "帮我修改这份周报的标题。",
+      "should_trigger": false,
+      "split": "validation"
+    }
+  ]
+}

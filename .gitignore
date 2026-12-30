@@ -2,3 +2,4 @@
 node_modules/
 plugins/agent-plugins/lib/client.js
 .artifacts/
+plugins/worklog/lib/client.js

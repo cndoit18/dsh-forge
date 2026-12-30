@@ -1,0 +1,43 @@
+{
+  "skill_name": "worklog-weekly",
+  "version": 1,
+  "runs_per_case": 3,
+  "cases": [
+    {
+      "id": "weekly-explicit-train",
+      "query": "帮我根据 Worklog 里本周完成的任务写一份周报，保存到工作区的 reports 目录。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "weekly-implicit-train",
+      "query": "这周做了不少事，帮我把本周完成的工作整理成一份周报文件。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "weekly-negative-polish-train",
+      "query": "帮我润色一下这份已经写好的周报文件，不要重新生成。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "weekly-negative-translate-train",
+      "query": "帮我把这份周报翻译成英文。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "weekly-explicit-validation",
+      "query": "周五了，根据 Worklog 本周已完成事项生成周报。",
+      "should_trigger": true,
+      "split": "validation"
+    },
+    {
+      "id": "weekly-negative-view-tasks-validation",
+      "query": "帮我查看 Worklog 里有哪些未完成的任务。",
+      "should_trigger": false,
+      "split": "validation"
+    }
+  ]
+}

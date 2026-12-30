@@ -65,6 +65,7 @@ always records video and returns the report, traces, and `test-status.txt`:
 dagger --progress=plain call bdd report \
   --plugins ./plugins/agent-plugins \
   --plugins ./plugins/workflows-bundle \
+  --plugins ./plugins/worklog \
   --mock-data .dagger/module/bdd/testdata/mock-data \
   --ai=true \
   --output .artifacts/bdd

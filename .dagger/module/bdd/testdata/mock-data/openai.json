@@ -69,6 +69,35 @@
     },
     {
       "match": {
+        "userMessage": "请把周报素材加入工作记录",
+        "hasToolResult": false,
+        "systemMessage": "You are an AI agent powered by DeepSeek Harness.",
+        "toolName": "worklog_add_task"
+      },
+      "response": {
+        "toolCalls": [
+          {
+            "name": "worklog_add_task",
+            "arguments": {
+              "task": "来自会话的任务"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "match": {
+        "userMessage": "请把周报素材加入工作记录",
+        "hasToolResult": true,
+        "systemMessage": "You are an AI agent powered by DeepSeek Harness.",
+        "toolName": "worklog_add_task"
+      },
+      "response": {
+        "content": "已加入工作记录"
+      }
+    },
+    {
+      "match": {
         "model": "gpt-4o-mini"
       },
       "response": {

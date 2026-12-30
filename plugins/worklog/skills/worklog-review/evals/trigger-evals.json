@@ -1,0 +1,43 @@
+{
+  "skill_name": "worklog-review",
+  "version": 1,
+  "runs_per_case": 3,
+  "cases": [
+    {
+      "id": "review-explicit-train",
+      "query": "帮我根据 Worklog 里本周完成的事情做一次个人复盘，写成 Markdown 文件。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "review-implicit-train",
+      "query": "这周的工作我想总结一下模式和下一步调整，帮我写个复盘。",
+      "should_trigger": true,
+      "split": "train"
+    },
+    {
+      "id": "review-negative-weekly-train",
+      "query": "帮我写一份本周周报。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "review-negative-polish-train",
+      "query": "帮我整理这份周报的格式。",
+      "should_trigger": false,
+      "split": "train"
+    },
+    {
+      "id": "review-explicit-validation",
+      "query": "根据 Worklog 本周已完成任务生成个人复盘文件。",
+      "should_trigger": true,
+      "split": "validation"
+    },
+    {
+      "id": "review-negative-translate-validation",
+      "query": "帮我把这份周报翻译成英文。",
+      "should_trigger": false,
+      "split": "validation"
+    }
+  ]
+}
