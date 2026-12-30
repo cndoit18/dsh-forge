@@ -39,17 +39,21 @@ function runEvent(name = 'bdd-echo', args = ' BDD workflow', commandId = 'comman
   }
 }
 
-function markerEvent() {
-  return {
-    type: 'workflow/command', seq: 5, time: 101,
-    data: { commandId: 'command-workflow', name: 'bdd-echo', args: ' BDD workflow' },
-  }
-}
-
 function doneEvent(kind = 'success', text = '工作流已提交，等待 Agent 启动。') {
   return {
     type: 'command/done', seq: 6, time: 102,
     data: { commandId: 'command-workflow', kind, text },
+  }
+}
+
+function followupEvent(command = 'bdd-echo', args = ' BDD workflow', commandId = 'command-workflow') {
+  return {
+    type: 'user/message', seq: 5, time: 101,
+    data: {
+      id: 'followup-workflow',
+      source: { kind: 'workflow', name: command, commandId },
+      content: [{ type: 'text', text: `/${command}${args}` }],
+    },
   }
 }
 
@@ -65,8 +69,9 @@ test('any workflow becomes one blue command input without a success receipt', as
   const run = runEvent()
   assert.equal(definition.match(run).exclusive, true)
   let state = definition.start({}, { event: run })
-  assert.equal(definition.match(markerEvent()).role, 'update')
-  state = definition.update({ state }, { event: markerEvent() })
+  const followup = followupEvent()
+  assert.equal(definition.match(followup).role, 'update')
+  state = definition.update({ state }, { event: followup })
   assert.equal(definition.match(doneEvent()).exclusive, true)
   state = definition.update({ state }, { event: doneEvent() })
 
@@ -86,7 +91,7 @@ test('any workflow becomes one blue command input without a success receipt', as
 test('workflow failures and unrelated commands retain the generic command card', async () => {
   const { definition } = await loadClient()
   let workflow = definition.start({}, { event: runEvent() })
-  workflow = definition.update({ state: workflow }, { event: markerEvent() })
+  workflow = definition.update({ state: workflow }, { event: followupEvent() })
   workflow = definition.update({ state: workflow }, { event: doneEvent('error', 'missing input') })
   const failure = viewNode(definition, workflow)
   assert.equal(failure.kind, 'command')
@@ -108,19 +113,15 @@ test('workflow failures and unrelated commands retain the generic command card',
   assert.equal(node.data.outcome.text, 'preset read-only')
 })
 
-test('only the matching workflow followup is hidden', async () => {
+test('only the matching workflow followup updates the command node', async () => {
   const { definition } = await loadClient()
-  definition.start({}, { event: runEvent() })
-  const followup = {
-    type: 'user/message', seq: 7,
-    data: {
-      id: 'followup-workflow',
-      source: { kind: 'workflow', name: 'bdd-echo', commandId: 'command-workflow' },
-      content: [],
-    },
-  }
-  assert.equal(definition.match(followup).exclusive, true)
-  assert.equal(definition.start({}, { event: followup }), null)
+  const state = definition.start({}, { event: runEvent() })
+  const followup = followupEvent()
+  const match = definition.match(followup)
+  assert.equal(match.exclusive, true)
+  assert.equal(match.role, 'update')
+  assert.equal(match.id, 'command-workflow')
+  assert.equal(definition.update({ state }, { event: followup }).workflow, true)
   assert.equal(definition.match({
     ...followup,
     data: { ...followup.data, source: { kind: 'user' } },

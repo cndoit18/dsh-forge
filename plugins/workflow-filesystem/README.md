@@ -1,6 +1,6 @@
 # Filesystem Workflows
 
-`@dshforge/workflow-filesystem` is a provider for `@dshforge/workflow`. It discovers direct `.js` files, parses metadata through the shared `ctx.workflows.parse` Acorn parser without executing the workflow body, and loads the selected script through the official engine. The same format is used by DevFlow's bundled workflows.
+`@dshforge/workflow-filesystem` is a provider for `@dshforge/workflow`. It discovers direct `.js` files, parses metadata through the shared `ctx.workflows.parse` Acorn parser without executing the workflow body, and returns the selected script to the plugin-owned workflow engine. The same format is used by DevFlow's bundled workflows.
 
 ## Roots and precedence
 

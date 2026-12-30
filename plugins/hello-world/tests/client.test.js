@@ -39,7 +39,7 @@ function applyClient(client) {
 test('hello-world declares the supported Node and DSH engine ranges', async () => {
   const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
   assert.equal(manifest.engines.node, '>=24.9.0')
-  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.3 <0.3.0')
+  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.3 <0.5.0')
 })
 
 test('hello-world styles use the exact loader package id and generated-style tag prefix', async () => {

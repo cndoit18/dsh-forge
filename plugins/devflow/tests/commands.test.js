@@ -25,9 +25,7 @@ test('slash commands queue a visible user message before any workflow starts', a
   assert.equal(messages.length, 1)
   assert.equal(messages[0].role, 'user')
   assert.deepEqual(messages[0].source, { kind: 'workflow', name: 'deep-research', commandId: 'command-test' })
-  assert.deepEqual(events.find(event => event.type === 'workflow/command')?.data, {
-    commandId: 'command-test', name: 'deep-research', args: ' Compare DSH Skills and Workflows',
-  })
+  assert.equal(events.some(event => event.type === 'workflow/command'), false)
   assert.ok(messages[0].id)
   assert.equal(messages[0].content[0].text, '/deep-research Compare DSH Skills and Workflows')
   assert.match(assemble(agent)[0].text, /<available_workflows>/)
@@ -36,53 +34,56 @@ test('slash commands queue a visible user message before any workflow starts', a
 })
 
 test('the generic model tool publishes an owned job immediately while its workflow is pending', async () => {
-  const { ctx, agent, tools, runs, jobs, workflowEngine } = await setup()
+  const { ctx, agent, tools, runs, jobs, events, ptcRuntime } = await setup()
   const pending = Promise.withResolvers()
-  const start = workflowEngine.start
-  workflowEngine.start = spec => { const run = start(spec); run.result = pending.promise; return run }
+  let captured
+  ptcRuntime.run = spec => { captured = spec; runs.push({ spec }); return pending.promise }
   const abort = new AbortController()
   const exec = { ...execution(agent), signal: abort.signal }
   const tool = tools.get('run_workflow')
   const result = await tool.execute({ name: 'deep-research', input: 'question' }, exec)
-  assert.deepEqual(result, { name: 'deep-research', runId: 'run-test-1', jobId: 'workflow-test-1' })
-  assert.equal(runs[0].spec.parent, agent)
-  assert.equal(runs[0].spec.signal, undefined)
-  assert.equal(runs[0].spec.args.question, 'question')
-  assert.match(runs[0].spec.script, /const VOTES_PER_CLAIM = 3/)
-  assert.match(runs[0].spec.script, /phase\(['"]Scope['"]\)/)
+  assert.equal(result.name, 'deep-research')
+  assert.equal(result.jobId, 'workflow-test-1')
+  assert.equal(typeof result.runId, 'string')
+  assert.equal(captured.cwd, '/project')
+  assert.equal(captured.timeoutMs, null)
+  assert.ok(captured.signal instanceof AbortSignal)
+  assert.match(captured.program, /const VOTES_PER_CLAIM = 3/)
+  assert.match(captured.program, /phase\(["']Scope["']\)/)
+  assert.ok(captured.program.includes('const args = {"question":"question"};'))
   assert.equal(jobs[0].spec.owner, agent.id)
   assert.deepEqual(jobs[0].spec.toolCall, { callId: 'call-test', rootCallId: 'root-test' })
-  assert.equal(runs[0].run.disposed, false)
+  assert.equal(captured.signal.aborted, false)
   abort.abort()
-  assert.equal(runs[0].run.cancelReason, undefined)
+  assert.equal(captured.signal.aborted, false)
   assert.match(tool.output.render({}, result)[0].text, /workflow-test-1/)
   pending.resolve({ stopReason: 'completed', value: { ok: true } })
   assert.deepEqual(await jobs[0].hooks.done, { status: 'completed', result: '{\n  "ok": true\n}' })
-  assert.equal(runs[0].run.disposed, true)
+  assert.ok(events.some(event => event.type === 'tool-workflow/run-end' && event.data.stopReason === 'completed'))
   assert.ok(ctx.workflows)
 })
 
 test('job cancellation reaches the workflow and settlement releases it', async () => {
-  const { agent, tools, runs, jobs } = await setup()
+  const { agent, tools, jobs, events, ptcRuntime } = await setup()
+  ptcRuntime.run = spec => new Promise(resolve => {
+    spec.signal.addEventListener('abort', () => resolve({ value: undefined, output: [], error: { kind: 'abort', message: 'aborted' } }), { once: true })
+  })
   await tools.get('run_workflow').execute({ name: 'deep-research', input: 'question' }, execution(agent))
   jobs[0].hooks.cancel('user stopped research')
-  assert.equal(runs[0].run.cancelReason, 'user stopped research')
-  await jobs[0].hooks.done
-  assert.equal(runs[0].run.disposed, true)
+  assert.deepEqual(await jobs[0].hooks.done, { status: 'killed' })
+  assert.ok(events.some(event => event.type === 'tool-workflow/run-end' && event.data.stopReason === 'cancelled'))
 })
 
 test('live phases and narration reach the owned job', async () => {
-  const { ctx, agent, tools, jobs, workflowEngine } = await setup()
-  const pending = Promise.withResolvers()
-  const start = workflowEngine.start
-  workflowEngine.start = spec => { const run = start(spec); run.result = pending.promise; return run }
-  await tools.get('run_workflow').execute({ name: 'deep-research', input: 'question' }, execution(agent))
-  ctx.emit('workflow/phase', { id: 'run-test-1' }, 'Scope')
-  ctx.emit('workflow/log', { id: 'run-test-1' }, 'Searching sources')
+  const { ctx, agent, tools, jobs } = await setup()
+  ctx.workflows.register({
+    name: 'progress-demo', description: 'Progress demo',
+    script: `phase('Scope')\nlog('Searching sources')\nreturn 'done'`,
+  })
+  await tools.get('run_workflow').execute({ name: 'progress-demo', input: '' }, execution(agent))
+  assert.deepEqual(await jobs[0].hooks.done, { status: 'completed', result: 'done' })
   assert.equal(jobs[0].job.progress, 'Scope')
   assert.deepEqual(jobs[0].job.output, ['▸ Scope\n', 'Searching sources\n'])
-  pending.resolve({ stopReason: 'completed', value: 'done' })
-  await jobs[0].hooks.done
 })
 
 test('command menu copy and input hints remain Chinese', async () => {
@@ -138,35 +139,41 @@ test('cancellation during script loading prevents tool jobs', async () => {
   assert.equal(runs.length, 0)
 })
 
-test('workflow failure and cancellation become terminal job outcomes and dispose the run', async () => {
+test('workflow failure and cancellation become terminal job outcomes and record settlement', async () => {
   for (const stopReason of ['error', 'cancelled']) {
-    const { agent, tools, runs, jobs, workflowEngine } = await setup()
-    const start = workflowEngine.start
-    workflowEngine.start = spec => {
-      const run = start(spec)
-      run.result = Promise.resolve({ stopReason, error: 'scope stopped' })
-      return run
+    const { agent, tools, jobs, events, ptcRuntime } = await setup()
+    if (stopReason === 'error') {
+      ptcRuntime.run = async () => ({ value: undefined, output: [], error: { kind: 'exception', message: 'scope stopped' } })
+    } else {
+      ptcRuntime.run = spec => new Promise(resolve => {
+        spec.signal.addEventListener('abort', () => resolve({ value: undefined, output: [], error: { kind: 'abort', message: 'aborted' } }), { once: true })
+      })
     }
     await tools.get('run_workflow').execute({ name: 'deep-research', input: 'target' }, execution(agent))
+    if (stopReason === 'cancelled') jobs[0].hooks.cancel('stop')
     const outcome = await jobs[0].hooks.done
     assert.equal(outcome.status, stopReason === 'cancelled' ? 'killed' : 'failed')
     if (stopReason === 'error') assert.match(outcome.detail, /scope stopped/)
-    assert.equal(runs[0].run.disposed, true)
+    assert.ok(events.some(event => event.type === 'tool-workflow/run-end' && event.data.stopReason === stopReason))
   }
 })
 
-test('dispose failure preserves the result and releases run state', async () => {
-  const { ctx, agent, tools, runs, jobs, events, workflowEngine } = await setup()
-  const start = workflowEngine.start
-  workflowEngine.start = spec => {
-    const run = start(spec)
-    run.result = Promise.resolve({ stopReason: 'completed', value: 'done' })
-    run.dispose = async () => { throw new Error('dispose failed') }
-    return run
+test('child dispose failure preserves the result and releases run state', async () => {
+  const { ctx, agent, tools, jobs, events, warnings, subagents } = await setup()
+  const start = subagents.startActivation
+  subagents.startActivation = async spec => {
+    const activation = await start(spec)
+    activation.dispose = async () => { throw new Error('dispose failed') }
+    return activation
   }
-  await tools.get('run_workflow').execute({ name: 'deep-research', input: 'question' }, execution(agent))
-  assert.deepEqual(await jobs[0].hooks.done, { status: 'completed', result: 'done' })
+  ctx.workflows.register({
+    name: 'child-demo', description: 'Child demo',
+    script: `return await agent('hello')`,
+  })
+  await tools.get('run_workflow').execute({ name: 'child-demo', input: '' }, execution(agent))
+  assert.deepEqual(await jobs[0].hooks.done, { status: 'completed', result: 'agent result' })
   assert.ok(events.some(event => event.type === 'tool-workflow/run-end' && event.data.stopReason === 'completed'))
+  assert.ok(warnings.some(message => message.includes('child dispose failed')))
   const eventCount = events.length
   ctx.emit('workflow/agent-start', { id: 'run-test-1' }, { seq: 1, label: 'late', childId: 'child' })
   assert.equal(events.length, eventCount)
@@ -185,8 +192,9 @@ test('all development commands queue messages and use their packaged workflows',
     assert.equal(runs.length, index)
     const result = await tools.get('run_workflow').execute({ name, input }, execution(agent))
     assert.equal(result.name, name)
-    assert.equal(runs.at(-1).spec.args.instruction, input)
     await jobs.at(-1).hooks.done
+    const expectedArgs = JSON.stringify(name === 'deep-research' ? { question: input } : { instruction: input })
+    assert.ok(runs.at(-1).spec.program.includes(`const args = ${expectedArgs};`))
   }
 })
 

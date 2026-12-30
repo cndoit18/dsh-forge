@@ -49,20 +49,16 @@ window.__ModuleLoader__.load({
           if (event.type === 'command/run' && !officialInputCommands.has(event.data.name)) {
             return { id: String(event.data.commandId), role: 'start', exclusive: true }
           }
-          if (event.type === 'workflow/command' && commandIds.has(String(event.data.commandId))) {
-            return { id: String(event.data.commandId), role: 'update' }
-          }
           if (event.type === 'command/done' && commandIds.has(String(event.data.commandId))) {
             return { id: String(event.data.commandId), role: 'update', exclusive: true }
           }
-          if (event.type === 'user/message' && event.data.source.kind === 'workflow'
+          if (event.type === 'user/message' && event.data.source?.kind === 'workflow'
             && commandIds.has(String(event.data.source.commandId))) {
-            return { id: 'followup:' + String(event.data.id), role: 'start', exclusive: true }
+            return { id: String(event.data.source.commandId), role: 'update', exclusive: true }
           }
           return null
         },
         start(_context, match) {
-          if (match.event.type === 'user/message') return null
           const event = match.event
           commandIds.add(String(event.data.commandId))
           return {
@@ -77,10 +73,11 @@ window.__ModuleLoader__.load({
           }
         },
         update(context, match) {
-          if (match.event.type === 'workflow/command') {
+          if (match.event.type === 'user/message') {
+            const suffix = typeof context.state.args === 'string' ? context.state.args.trimEnd() : ''
             return {
               ...context.state,
-              text: `/${match.event.data.name}${match.event.data.args.trimEnd()}`,
+              text: `/${context.state.command}${suffix}`,
               workflow: true,
             }
           }

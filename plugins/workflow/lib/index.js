@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { WorkflowRegistry } from './registry.js'
 
 export const name = 'dsh-workflow'
-export const inject = ['agents', 'commands', 'tools', 'jobs', 'workingDirectory', 'workflowEngine']
+export const inject = ['agents', 'commands', 'tools', 'jobs', 'workingDirectory', 'ptcRuntime', 'subagents']
 export { BUNDLED_WORKFLOW_RANK, WorkflowRegistry, isWorkflowName } from './registry.js'
 export { parseWorkflowSource } from './source.js'
 
@@ -51,7 +51,7 @@ export function apply(ctx) {
     if (state.catalogDispose === undefined) {
       state.catalogDispose = state.commandCtx.systemPrompt.section({
         name: 'dsh-workflow:catalog',
-        order: state.commandCtx.systemPrompt.getSectionOrder('TOOL_WORKFLOW'),
+        order: state.commandCtx.systemPrompt.getSectionOrder('TOOL_SUBAGENT'),
         interpolate: false,
         text: () => modelCatalogText(state.definitions),
       })
@@ -79,7 +79,6 @@ export function apply(ctx) {
             if (definition.input?.required === true && text.trim() === '') {
               return { kind: 'error', text: `/${definition.name} requires input. ${definition.input.hint}` }
             }
-            parent.session.append('workflow/command', { commandId, name: definition.name, args: rawInput })
             parent.followup({
               id: randomUUID(),
               role: 'user',
@@ -163,7 +162,7 @@ export function apply(ctx) {
 
   ctx.effect(() => ctx.tools.register({
     name: 'run_workflow',
-    description: 'Start a workflow by its exact name when the user explicitly requests it. Workflows come from the active project, user directories, or installed bundles. Returns a background job ID; use job_output to collect it and job_kill to cancel it. Do not use this for an ad-hoc JavaScript script; use the workflow tool instead.',
+    description: 'Start a workflow by its exact name when the user explicitly requests it. Workflows come from the active project, user directories, or installed bundles. Returns a background job ID; use job_output to collect it and job_kill to cancel it. Do not use this for an ad-hoc JavaScript script; delegate through the subagent tools or run_code instead.',
     parameters: {
       type: 'object',
       properties: {
